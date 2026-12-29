@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OrbitPay Guard — agent payments, guarded on Stellar</title>
+<meta name="description" content="A policy guardrail for agent payments on Stellar. Caps, allowlist, and expiry are checked before signing.">
+<style>
+*{box-sizing:border-box;margin:0}
+:root{--ink:#0b0b0c;--paper:#f7f7f5;--white:#fff;--mut:#666662;--soft:#e3e3df;--line:#161617;--radius:18px}
+html{scroll-behavior:smooth}
+body{font-family:Inter,ui-sans-system,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--paper);color:var(--ink);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+a{color:inherit}
+.wrap{max-width:1220px;margin:0 auto;padding:0 28px 72px}
+header{position:relative;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding:24px 0 18px}
+.logo{display:flex;align-items:center;gap:11px;font-weight:850;letter-spacing:-.035em;font-size:21px}
+.logo-mark{width:30px;height:30px;border:2px solid var(--ink);border-radius:50%;position:relative;flex:none}
+.logo-mark::before{content:"";position:absolute;inset:7px;border:1px solid var(--ink);border-radius:50%}
+.logo-mark::after{content:"";position:absolute;width:7px;height:7px;background:var(--ink);border-radius:50%;right:-2px;top:3px}
+.logo span{font-weight:350;color:#3d3d3a}
+.badge{font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;border:1px solid #bdbdb8;background:rgba(255,255,255,.72);padding:8px 12px;border-radius:999px}
+.badge i{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ink);margin-right:8px;animation:pulse 1.8s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.28;transform:scale(.78)}}
+
+/* Hero: one memorable orbit system, everything else quiet */
+.hero{position:relative;isolation:isolate;overflow:hidden;background:var(--ink);color:var(--white);border-radius:28px;padding:clamp(38px,6vw,72px);min-height:560px;display:grid;grid-template-columns:minmax(0,1.08fr) minmax(320px,.92fr);gap:36px;align-items:center;box-shadow:0 28px 70px rgba(0,0,0,.18)}
+.hero::after{content:"";position:absolute;inset:auto -12% -46% 34%;height:520px;background:radial-gradient(circle,rgba(255,255,255,.16),transparent 64%);z-index:-1;pointer-events:none}
+.hero-copy{position:relative;z-index:3;will-change:transform}
+.eyebrow{display:flex;align-items:center;gap:10px;font-size:11px;font-weight:750;letter-spacing:.19em;text-transform:uppercase;color:#c9c9c4;margin-bottom:24px}
+.eyebrow::before{content:"";width:34px;height:1px;background:#fff}
+.hero h1{font-size:clamp(48px,6.7vw,88px);line-height:.94;letter-spacing:-.055em;font-weight:850;max-width:9.5ch}
+.hero h1 .thin{display:block;font-weight:280;color:#dededb}
+.hero p{margin-top:26px;font-size:17px;line-height:1.65;color:#cfcfca;max-width:58ch}
+.hero p b{color:#fff}
+.hero-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:32px}
+.hero-actions a{text-decoration:none;font-weight:750;font-size:14px;padding:13px 18px;border-radius:999px;border:1px solid #fff;transition:transform .2s,background .2s,color .2s}
+.hero-actions a:first-child{background:#fff;color:var(--ink)}
+.hero-actions a:hover{transform:translateY(-2px)}
+.hero-actions a:last-child:hover{background:#fff;color:var(--ink)}
+.hero-proof{display:flex;gap:28px;flex-wrap:wrap;margin-top:38px;padding-top:22px;border-top:1px solid #333331}
+.hero-proof div{min-width:118px}
+.hero-proof strong{display:block;font-size:24px;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.hero-proof span{display:block;margin-top:4px;font-size:11px;letter-spacing:.13em;text-transform:uppercase;color:#a9a9a4}
+
+.orbit-stage{position:relative;z-index:2;min-height:470px;display:grid;place-items:center;perspective:900px}
+.orbit-tilt{position:relative;width:min(470px,88vw);aspect-ratio:1;transform-style:preserve-3d;will-change:transform}
+.ring{position:absolute;border:1px solid rgba(255,255,255,.34);border-radius:50%;will-change:transform}
+.ring.r1{inset:2%;border-style:dashed;animation:spin 54s linear infinite}
+.ring.r2{inset:15%;border-color:rgba(255,255,255,.55);animation:spinRev 38s linear infinite}
+.ring.r3{inset:29%;border-color:rgba(255,255,255,.82)}
+.ring::after{content:"";position:absolute;width:10px;height:10px;border-radius:50%;background:#fff;top:7%;left:16%;box-shadow:0 0 0 6px rgba(255,255,255,.13)}
+.ring.r2::after{width:8px;height:8px;top:auto;bottom:9%;left:auto;right:13%}
+.ring.r3::after{width:7px;height:7px;top:48%;left:-4px}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes spinRev{to{transform:rotate(-360deg)}}
+.orbit-core{position:absolute;inset:33.5%;border-radius:50%;background:#fff;color:var(--ink);display:grid;place-items:center;text-align:center;padding:16px;box-shadow:0 24px 55px rgba(0,0,0,.42);will-change:transform}
+.orbit-core small{display:block;font-size:9.5px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:#666}
+.orbit-core strong{display:block;font-size:clamp(22px,2.5vw,32px);letter-spacing:-.045em;line-height:1.05;margin:5px 0;white-space:nowrap}
+.orbit-core span{display:block;font-size:11px;line-height:1.3;color:#555;max-width:11ch;margin:0 auto}
+.orbit-label{position:absolute;z-index:4;background:rgba(18,18,19,.82);border:1px solid rgba(255,255,255,.28);backdrop-filter:blur(12px);border-radius:999px;padding:9px 13px;font-size:12px;font-weight:700;letter-spacing:.02em;white-space:nowrap;will-change:transform}
+.orbit-label small{display:block;font-size:9px;letter-spacing:.15em;text-transform:uppercase;color:#aaa;margin-bottom:2px}
+.label-cap{top:8%;left:0}.label-allow{right:0;top:31%}.label-expiry{left:3%;bottom:13%}.label-receipt{right:4%;bottom:4%}
+.grid-dots{position:absolute;inset:0;z-index:-1;opacity:.34;background-image:radial-gradient(rgba(255,255,255,.55) 1px,transparent 1px);background-size:26px 26px;mask-image:radial-gradient(circle at 72% 48%,#000,transparent 62%);will-change:transform}
+
+.flow{display:grid;grid-template-columns:repeat(4,1fr);margin:22px 0 0;border-top:1px solid var(--ink);border-bottom:1px solid var(--soft)}
+.flow div{padding:20px 20px 20px 0;font-size:13.5px;line-height:1.5;color:#3e3e3b}
+.flow div+div{padding-left:20px;border-left:1px solid var(--soft)}
+.flow b{display:flex;align-items:center;gap:9px;color:var(--ink);font-size:12px;letter-spacing:.13em;text-transform:uppercase;margin-bottom:8px}
+.flow b i{font-style:normal;width:24px;height:24px;border:1px solid var(--ink);border-radius:50%;display:grid;place-items:center;font-size:10px;letter-spacing:0}
+
+.workspace{display:grid;grid-template-columns:1.04fr .96fr;gap:0;margin-top:18px;background:var(--white);border:1px solid var(--soft);border-radius:24px;overflow:hidden;box-shadow:0 18px 48px rgba(20,20,20,.06)}
+section{padding:38px}
+.col-l{border-right:1px solid var(--soft)}
+h2{font-size:13px;letter-spacing:.17em;text-transform:uppercase;margin-bottom:8px}
+.section-note{font-size:14px;line-height:1.55;color:var(--mut);margin-bottom:12px}
+label{display:block;font-size:11px;font-weight:750;letter-spacing:.13em;text-transform:uppercase;color:var(--mut);margin:20px 0 8px}
+input{width:100%;padding:14px 15px;border:1px solid #b9b9b4;background:#fff;color:var(--ink);font:inherit;font-size:16px;border-radius:12px;outline:none;transition:border-color .18s,box-shadow .18s,transform .18s}
+input:focus{border-color:var(--ink);box-shadow:0 0 0 4px rgba(0,0,0,.08)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+button{cursor:pointer;font:inherit}
+.primary{width:100%;margin-top:26px;background:var(--ink);color:#fff;border:1px solid var(--ink);padding:16px 18px;border-radius:999px;font-size:15px;font-weight:800;letter-spacing:.01em;transition:transform .18s,background .18s,color .18s,opacity .18s}
+.primary:hover:not(:disabled){transform:translateY(-2px);background:#2a2a2b}
+.primary:disabled{opacity:.45;cursor:wait}
+.primary.secondary{background:#fff;color:var(--ink)}
+.primary.secondary:hover{background:var(--ink);color:#fff}
+.scenarios{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.scenarios button{background:#fff;border:1px solid #b9b9b4;padding:9px 13px;border-radius:999px;font-size:13px;font-weight:650;transition:.18s}
+.scenarios button:hover{background:var(--ink);border-color:var(--ink);color:#fff;transform:translateY(-1px)}
+.kv{display:flex;justify-content:space-between;gap:18px;padding:14px 0;border-bottom:1px solid var(--soft);font-size:14.5px}
+.kv span:first-child{color:var(--mut)}
+.kv b{font-variant-numeric:tabular-nums;text-align:right;word-break:break-all}
+.meter{height:9px;background:var(--soft);border-radius:999px;margin:12px 0 5px;overflow:hidden}
+.meter i{display:block;height:100%;background:linear-gradient(90deg,#777,#111);border-radius:inherit;width:0;transition:width 1s cubic-bezier(.2,.8,.2,1)}
+.verdict{margin-top:24px;border:1.5px solid var(--ink);border-radius:18px;padding:24px;display:none;background:#fff}
+.verdict.show{display:block;animation:rise .5s cubic-bezier(.2,.8,.2,1)}
+@keyframes rise{from{opacity:0;transform:translateY(14px) scale(.99)}to{opacity:1;transform:none}}
+.verdict h3{font-size:29px;letter-spacing:-.035em;margin-bottom:7px}
+.verdict p{line-height:1.55;color:#3d3d3a}
+.verdict.blocked{background:var(--ink);color:#fff}
+.verdict.blocked p{color:#d5d5d0}
+.check{display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--soft);font-size:14px;align-items:baseline}
+.verdict.blocked .check{border-top-color:#333}
+.check .mark{font-weight:900;width:18px;flex:none}
+.check small{display:block;color:var(--mut);margin-top:3px;line-height:1.45;word-break:break-all}
+.verdict.blocked .check small{color:#aaa}
+.hash{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;line-height:1.6;word-break:break-all;background:#f0f0ed;border-radius:12px;padding:14px;margin-top:16px}
+.verdict.blocked .hash{background:#222}
+.history{margin-top:22px;background:transparent;padding:34px 4px 0}
+.hrow{display:grid;grid-template-columns:110px 92px 1fr auto;gap:16px;padding:16px 0;border-bottom:1px solid var(--soft);font-size:14px;align-items:baseline}
+.tag{font-size:10.5px;font-weight:800;letter-spacing:.13em;text-transform:uppercase;border:1px solid var(--ink);padding:4px 8px;border-radius:999px;text-align:center}
+.tag.blocked{background:var(--ink);color:#fff}
+footer{padding-top:30px;color:var(--mut);font-size:13px;line-height:1.65;max-width:78ch}
+.reveal{opacity:0;transform:translateY(22px);transition:opacity .7s ease,transform .7s cubic-bezier(.2,.8,.2,1)}
+.reveal.in{opacity:1;transform:none}
+:focus-visible{outline:3px solid rgba(0,0,0,.28);outline-offset:3px}
+@media(max-width:920px){
+ .hero{grid-template-columns:1fr;min-height:0;padding:42px 30px 34px}
+ .orbit-stage{min-height:390px}.orbit-tilt{width:min(410px,84vw)}
+ .workspace{grid-template-columns:1fr}.col-l{border-right:0;border-bottom:1px solid var(--soft)}
+ .flow{grid-template-columns:1fr 1fr}.flow div:nth-child(3){border-left:0;padding-left:0}.flow div{border-bottom:1px solid var(--soft)}
+}
+@media(max-width:560px){
+ .wrap{padding:0 16px 52px}header{padding-top:18px}.badge{font-size:10px}
+ .hero{border-radius:22px;padding:34px 22px 28px}.hero h1{font-size:52px}.hero p{font-size:16px}
+ .hero-proof{gap:18px}.hero-proof div{min-width:96px}.hero-proof strong{font-size:20px}
+ .orbit-stage{min-height:330px}.orbit-label{font-size:11px;padding:8px 10px}.label-cap{left:-4px}.label-allow{right:-4px}.label-expiry{left:0}.label-receipt{right:0}
+ .flow{grid-template-columns:1fr}.flow div,.flow div+div{padding:16px 0;border-left:0}
+ section{padding:28px 22px}.row{grid-template-columns:1fr;gap:0}
+ .hrow{grid-template-columns:82px 1fr}.hrow span:nth-child(3),.hrow span:nth-child(4){grid-column:2}
+}
+@media(prefers-reduced-motion:reduce){
+ html{scroll-behavior:auto}
+ *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+ .reveal{opacity:1;transform:none}
+}
+</style></head><body><div class="wrap">
+<header><div class="logo"><span class="logo-mark" aria-hidden="true"></span>ORBITPAY <span>GUARD</span></div><div class="badge"><i></i>Stellar Testnet · Live</div></header>
+
+<main>
+<div class="hero" id="hero">
+  <div class="grid-dots" data-parallax="0.18" aria-hidden="true"></div>
+  <div class="hero-copy" data-parallax="-0.12">
+    <div class="eyebrow">Policy before signature</div>
+    <h1>Agents can pay. <span class="thin">Policy decides if they may.</span></h1>
+    <p>OrbitPay Guard puts a hard policy gate between an AI agent and its Stellar wallet. Every payment request is checked against caps, an allowlist, and expiry <b>before anything is signed</b> — approved payments settle on Stellar testnet with a verifiable receipt, blocked ones name the exact rule that stopped them.</p>
+    <div class="hero-actions"><a href="#request">Try the policy gate</a><a href="#ledger">View payment ledger</a></div>
+    <div class="hero-proof" aria-label="Live policy summary">
+      <div><strong id="heroCap">25 XLM</strong><span>Per-payment cap</span></div>
+      <div><strong id="heroDaily">100 XLM</strong><span>Daily cap</span></div>
+      <div><strong id="heroSpent">0 XLM</strong><span>Spent today</span></div>
+    </div>
+  </div>
+  <div class="orbit-stage" aria-hidden="true">
+    <div class="orbit-tilt" id="orbitTilt">
+      <div class="ring r1" data-parallax="0.34"></div>
+      <div class="ring r2" data-parallax="-0.24"></div>
+      <div class="ring r3" data-parallax="0.16"></div>
+      <div class="orbit-core" data-parallax="-0.10"><div><small>Policy gate</small><strong id="orbitCap">25 XLM</strong><span>maximum per payment</span></div></div>
+      <div class="orbit-label label-cap" data-parallax="0.48"><small>Rule 01</small>Per-payment cap</div>
+      <div class="orbit-label label-allow" data-parallax="-0.42"><small>Rule 02</small>Allowlist only</div>
+      <div class="orbit-label label-expiry" data-parallax="0.38"><small>Rule 03</small>Expiry enforced</div>
+      <div class="orbit-label label-receipt" data-parallax="-0.30"><small>After approval</small>Verifiable receipt</div>
+    </div>
+  </div>
+</div>
+
+<div class="flow reveal" aria-label="How OrbitPay Guard works">
+  <div><b><i>1</i>Request</b>Agent asks to pay an amount, a recipient, a purpose.</div>
+  <div><b><i>2</i>Policy gate</b>Cap, daily cap, allowlist, expiry — all must pass.</div>
+  <div><b><i>3</i>Sign &amp; settle</b>Only then is the Stellar transaction signed.</div>
+  <div><b><i>4</i>Receipt</b>Hash + ledger, verifiable on the explorer.</div>
+</div>
+
+<div class="workspace reveal" id="request">
+<section class="col-l"><h2>New payment request</h2><p class="section-note">Submit a request. The server checks policy first; signing happens only after every rule passes.</p>
+<div class="row"><div><label for="amount">Amount (XLM)</label><input id="amount" value="5" inputmode="decimal"></div>
+<div><label for="expiry">Expires in (minutes)</label><input id="expiry" value="15" inputmode="numeric"></div></div>
+<label for="recipient">Recipient (Stellar public key)</label><input id="recipient" spellcheck="false">
+<label for="purpose">Purpose (becomes the on-chain memo)</label><input id="purpose" value="API credits for agent">
+<button class="primary" id="pay">Check policy &amp; pay →</button>
+<label>Try a scenario</label>
+<div class="scenarios">
+<button data-s="ok">✓ Approved payment</button>
+<button data-s="cap">Over per-payment cap</button>
+<button data-s="stranger">Unknown recipient</button>
+<button data-s="expired">Expired request</button>
+</div>
+<div class="verdict" id="verdict" aria-live="polite"></div>
+</section>
+
+<section class="col-r"><h2>Guard policy &amp; wallet</h2><p class="section-note">Live testnet balances and the exact limits applied to the next request.</p>
+<div id="status"><div class="kv"><span>Loading testnet account…</span></div></div>
+<label for="capPer">Per-payment cap (XLM)</label><input id="capPer" inputmode="decimal">
+<label for="capDaily">Daily cap (XLM)</label><input id="capDaily" inputmode="decimal">
+<button class="primary secondary" id="savePolicy">Save policy</button>
+<p id="policyMsg" style="margin-top:12px;font-size:14px;color:var(--mut)" aria-live="polite"></p>
+</section>
+</div>
+
+<section class="history reveal" id="ledger"><h2>Payment ledger</h2><p class="section-note">Approved payments link to the explorer. Blocked payments were never signed.</p><div id="history"></div></section>
+</main>
+<footer>Testnet only — Friendbot-funded demo keys, no real funds. Policy is enforced server-side before signing; the payer secret never leaves the server. Built for Stellar Hacks: Full Orbit.</footer>
+</div>
+<script>
+const $=id=>document.getElementById(id); let S=null;
+const fmt=n=>n==null?"—":Number(n).toLocaleString("en-US",{maximumFractionDigits:7});
+function countUp(el,target,suffix=" XLM"){if(!el)return;const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;if(reduced){el.textContent=fmt(target)+suffix;return}const t0=performance.now(),d=900;const step=t=>{const p=Math.min(1,(t-t0)/d);el.textContent=fmt(target*(1-Math.pow(1-p,3)))+suffix;if(p<1)requestAnimationFrame(step)};requestAnimationFrame(step)}
+async function load(){
+ S=await (await fetch("/api/status")).json();
+ if(!$("recipient").value)$("recipient").value=S.demoRecipient.publicKey;
+ $("capPer").value=S.policy.perPaymentCapXlm; $("capDaily").value=S.policy.dailyCapXlm;
+ const pct=Math.min(100,100*Number(S.spentTodayXlm)/Number(S.policy.dailyCapXlm));
+ $("status").innerHTML=`
+  <div class="kv"><span>Agent wallet (payer)</span><b><a href="${S.payer.explorer}" target="_blank" rel="noreferrer">${S.payer.short}</a></b></div>
+  <div class="kv"><span>Payer balance</span><b id="bal">…</b></div>
+  <div class="kv"><span>Allowlisted recipient</span><b><a href="${S.demoRecipient.explorer}" target="_blank" rel="noreferrer">${S.demoRecipient.short}</a></b></div>
+  <div class="kv"><span>Recipient balance</span><b>${fmt(S.demoRecipient.balanceXlm)} XLM</b></div>
+  <div class="kv"><span>Spent today / daily cap</span><b>${fmt(S.spentTodayXlm)} / ${fmt(S.policy.dailyCapXlm)} XLM</b></div>
+  <div class="meter" aria-hidden="true"><i id="meterFill"></i></div>
+  <div class="kv"><span>Per-payment cap</span><b>${fmt(S.policy.perPaymentCapXlm)} XLM</b></div>
+  <div class="kv"><span>Allowlist size</span><b>${S.policy.allowlist.length} recipient(s)</b></div>`;
+ countUp($("bal"),Number(S.payer.balanceXlm||0));
+ countUp($("heroCap"),Number(S.policy.perPaymentCapXlm||0));
+ countUp($("heroDaily"),Number(S.policy.dailyCapXlm||0));
+ countUp($("heroSpent"),Number(S.spentTodayXlm||0));
+ countUp($("orbitCap"),Number(S.policy.perPaymentCapXlm||0));
+ requestAnimationFrame(()=>$("meterFill").style.width=pct+"%");
+ $("history").innerHTML=S.history.length?S.history.map(h=>`
+  <div class="hrow"><span>${new Date(h.at).toLocaleTimeString()}</span>
+  <span class="tag ${h.status}">${h.status}</span>
+  <span><b>${h.amount} XLM</b> · ${h.purpose}${h.blockedBy?` — blocked by <b>${h.blockedBy.rule}</b>`:""}</span>
+  <span>${h.receipt?`<a href="${h.receipt.explorer}" target="_blank" rel="noreferrer">tx ${h.receipt.hash.slice(0,10)}… ↗</a>`:"not signed"}</span></div>`).join("")
+  :"<p style='color:var(--mut)'>No payments yet. Run the approved scenario.</p>";
+}
+function showVerdict(d){
+ const v=$("verdict"); v.className="verdict show"+(d.status==="blocked"?" blocked":"");
+ const checks=d.checks.map(c=>`<div class="check"><span class="mark">${c.passed?"✓":"✕"}</span><span><b>${c.label}</b><small>${c.detail}</small></span></div>`).join("");
+ v.innerHTML=d.status==="approved"
+  ?`<h3>Approved &amp; settled ✓</h3><p>${d.request.amount} XLM paid on Stellar testnet. Every policy rule passed before signing.</p>${checks}
+    <div class="hash">tx ${d.receipt.hash}<br>ledger ${d.receipt.ledger} · <a href="${d.receipt.explorer}" target="_blank" rel="noreferrer">verify on stellar.expert ↗</a></div>`
+  :`<h3>Blocked — not signed ✕</h3><p>Stopped by rule <b>${d.blockedBy.rule}</b>: ${d.blockedBy.detail}</p>${checks}
+    <div class="hash">No transaction was created. The wallet never signed.</div>`;
+ v.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"nearest"});
+}
+async function pay(){
+ $("pay").disabled=true;$("pay").textContent="Checking policy…";
+ try{
+  const mins=Number($("expiry").value||15);
+  const r=await fetch("/api/payments",{method:"POST",headers:{"content-type":"application/json"},
+   body:JSON.stringify({amount:$("amount").value,recipient:$("recipient").value.trim(),purpose:$("purpose").value,
+    expiresAt:new Date(Date.now()+mins*60000).toISOString()})});
+  const d=await r.json();
+  if(d.error)throw new Error(d.error);
+  showVerdict(d); await load();
+ }catch(e){const v=$("verdict");v.className="verdict show blocked";v.innerHTML=`<h3>Error</h3><p>${e.message}</p>`}
+ $("pay").disabled=false;$("pay").textContent="Check policy & pay →";
+}
+$("pay").onclick=pay;
+document.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{
+ const s=b.dataset.s;
+ if(s==="ok"){$("amount").value="5";$("recipient").value=S.demoRecipient.publicKey;$("expiry").value="15";$("purpose").value="API credits for agent"}
+ if(s==="cap"){$("amount").value=String(Number(S.policy.perPaymentCapXlm)+50);$("recipient").value=S.demoRecipient.publicKey;$("expiry").value="15";$("purpose").value="Oversized agent payment"}
+ if(s==="stranger"){$("amount").value="5";$("recipient").value="G"+"B".repeat(55);$("expiry").value="15";$("purpose").value="Payment to unknown wallet"}
+ if(s==="expired"){$("amount").value="5";$("recipient").value=S.demoRecipient.publicKey;$("expiry").value="-5";$("purpose").value="Stale payment request"}
+ pay();
+});
+$("savePolicy").onclick=async()=>{
+ const r=await fetch("/api/policy",{method:"POST",headers:{"content-type":"application/json"},
+  body:JSON.stringify({perPaymentCapXlm:$("capPer").value,dailyCapXlm:$("capDaily").value,allowlist:S.policy.allowlist})});
+ const d=await r.json(); $("policyMsg").textContent=d.error?("✕ "+d.error):"✓ Policy saved. It applies to the next payment request.";
+ await load();
+};
+
+/* Premium parallax: mouse depth + scroll drift, one rAF loop, reduced-motion safe. */
+(function parallax(){
+ const reduced=matchMedia("(prefers-reduced-motion: reduce)");
+ const hero=$("hero"), tilt=$("orbitTilt"), layers=[...document.querySelectorAll("[data-parallax]")];
+ if(!hero||!tilt||reduced.matches)return;
+ let tx=0,ty=0,cx=0,cy=0,scrollY=window.scrollY,raf=null;
+ function render(){
+   cx+=(tx-cx)*.065; cy+=(ty-cy)*.065;
+   const heroRect=hero.getBoundingClientRect();
+   const scrollShift=Math.max(-90,Math.min(90,-heroRect.top*.16));
+   layers.forEach(el=>{
+     const depth=Number(el.dataset.parallax||0);
+     el.style.transform=`translate3d(${(cx*depth*42).toFixed(2)}px,${(cy*depth*30+scrollShift*depth).toFixed(2)}px,0)`;
+   });
+   tilt.style.transform=`rotateX(${(-cy*7).toFixed(2)}deg) rotateY(${(cx*9).toFixed(2)}deg)`;
+   if(Math.abs(tx-cx)>.001||Math.abs(ty-cy)>.001)raf=requestAnimationFrame(render);else raf=null;
+ }
+ function kick(){if(!raf)raf=requestAnimationFrame(render)}
+ hero.addEventListener("pointermove",e=>{
+   const r=hero.getBoundingClientRect();
+   tx=((e.clientX-r.left)/r.width-.5)*2;
+   ty=((e.clientY-r.top)/r.height-.5)*2;
+   kick();
+ },{passive:true});
+ hero.addEventListener("pointerleave",()=>{tx=0;ty=0;kick()},{passive:true});
+ addEventListener("scroll",()=>{scrollY=window.scrollY;kick()},{passive:true});
+ addEventListener("resize",kick,{passive:true});
+ kick();
+})();
+
+/* Quiet reveal for the workspace and ledger only. */
+(function reveal(){
+ const items=document.querySelectorAll(".reveal");
+ if(matchMedia("(prefers-reduced-motion: reduce)").matches||!("IntersectionObserver" in window)){items.forEach(el=>el.classList.add("in"));return}
+ const io=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){e.target.classList.add("in");io.unobserve(e.target)}}),{threshold:.12});
+ items.forEach(el=>io.observe(el));
+})();
+
+load();
+</script></body></html>
